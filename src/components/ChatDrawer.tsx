@@ -34,7 +34,7 @@ export function ChatDrawer({
   };
 
   return (
-    <div className="pointer-events-auto fixed bottom-24 right-4 md:right-6 z-20 w-[330px] max-w-[92vw] h-[340px] flex flex-col rounded-2xl bg-[#111622]/96 border border-slate-700/70 shadow-2xl overflow-hidden">
+    <div className="pointer-events-auto fixed bottom-32 right-4 md:right-6 z-20 w-[330px] max-w-[92vw] h-[340px] flex flex-col rounded-2xl bg-[#111622]/96 border border-slate-700/70 shadow-2xl overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
         <span className="font-display text-sm font-semibold text-slate-100">Room Chat</span>
         <button

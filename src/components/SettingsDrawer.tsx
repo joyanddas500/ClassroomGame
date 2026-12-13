@@ -200,7 +200,10 @@ export function SettingsDrawer({
             <select
               id="settings-voice-fx"
               value={voiceEffect}
-              onChange={(e) => onChangeVoiceEffect(e.target.value as VoiceEffectType)}
+              onChange={(e) => {
+                onChangeVoiceEffect(e.target.value as VoiceEffectType);
+                e.currentTarget.blur();
+              }}
               className="w-full px-3 py-2 rounded-xl bg-[#0b0e14] border border-slate-700 text-xs font-medium text-slate-100 focus:outline-none focus:border-amber-400 cursor-pointer"
             >
               {VOICE_EFFECTS.map((fx) => (

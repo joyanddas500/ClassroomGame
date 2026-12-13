@@ -8,6 +8,7 @@ import {
   Users,
 } from 'lucide-react';
 import { voiceEngine } from './audio/voiceEngine.ts';
+import { ActionControlsOverlay } from './components/ActionControlsOverlay.tsx';
 import { AvatarCustomizerDrawer } from './components/AvatarCustomizerDrawer.tsx';
 import { ChatDrawer } from './components/ChatDrawer.tsx';
 import { PauseMenuModal } from './components/GameModals.tsx';
@@ -124,6 +125,7 @@ export default function App() {
   });
 
   const [swingTriggerSeq, setSwingTriggerSeq] = useState(0);
+  const [jumpTriggerSeq, setJumpTriggerSeq] = useState(0);
   const [remoteSwingEvent, setRemoteSwingEvent] = useState<{
     playerId: string;
     seq: number;
@@ -161,6 +163,7 @@ export default function App() {
   chatOpenRef.current = chatOpen;
   const emoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localSnakeCooldownRef = useRef(0);
+  const joystickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const triggerJounior = useCallback(
     (mood: 'good' | 'bad' | 'emote', text: string, emote: EmoteType) => {
@@ -494,6 +497,10 @@ export default function App() {
     setSettingsOpen(false);
     setPauseOpen(false);
     setMode('playing');
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    window.focus();
 
     const url = new URL(window.location.href);
     url.searchParams.set('room', cleanedRoom);
@@ -704,6 +711,8 @@ export default function App() {
         selfEmote={selfEmote}
         remotePlayers={remotePlayers}
         critters={game.critters}
+        joystickRef={joystickRef}
+        jumpTriggerSeq={jumpTriggerSeq}
         swingTriggerSeq={swingTriggerSeq}
         remoteSwingEvent={remoteSwingEvent}
         knockbackEvent={knockbackEvent}
@@ -861,6 +870,14 @@ export default function App() {
               }}
               onToggleCustomizer={() => setCustomizerOpen((o) => !o)}
               onClose={() => setSettingsOpen(false)}
+            />
+          )}
+
+          {!customizerOpen && !pauseOpen && (
+            <ActionControlsOverlay
+              joystickRef={joystickRef}
+              onAttack={() => setSwingTriggerSeq((s) => s + 1)}
+              onJump={() => setJumpTriggerSeq((j) => j + 1)}
             />
           )}
 

@@ -38,6 +38,8 @@ export interface ViewportSnapshotProps {
   selfEmote: EmoteType;
   remotePlayers: Map<string, PlayerState>;
   critters: CritterItem[];
+  joystickRef: { current: { x: number; y: number } };
+  jumpTriggerSeq: number;
   swingTriggerSeq: number;
   remoteSwingEvent: { playerId: string; seq: number } | null;
   knockbackEvent: { kx: number; kz: number; isSnake?: boolean; seq: number } | null;
@@ -85,6 +87,7 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
 
   const lastBubbleSeqRef = useRef(0);
   const lastBurstSeqRef = useRef(0);
+  const lastJumpSeqRef = useRef(0);
   const lastSwingSeqRef = useRef(0);
   const lastRemoteSwingSeqRef = useRef(0);
   const lastKnockbackSeqRef = useRef(0);
@@ -184,10 +187,10 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
     );
     scene.add(selfRig.root);
 
-    // Always-nearby Host Companion: "Jounior"
+    // Always-nearby Host Companion: "Junior"
     const jouniorRig: AvatarRig = buildAvatarRig(
       JOUNIOR_AVATAR,
-      'Jounior',
+      'Junior',
       contactShadowTex,
       false,
       maxAniso,
@@ -242,9 +245,8 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
     const isTypingInInput = () => {
       const el = document.activeElement;
       return (
-        el instanceof HTMLInputElement ||
-        el instanceof HTMLTextAreaElement ||
-        el instanceof HTMLSelectElement
+        (el instanceof HTMLInputElement && el.type !== 'range' && el.type !== 'checkbox') ||
+        el instanceof HTMLTextAreaElement
       );
     };
 
@@ -314,29 +316,76 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
       }
     };
 
+    const resolveKeyToken = (e: KeyboardEvent): string => {
+      if (e.code) {
+        if (
+          e.code === 'KeyW' ||
+          e.code === 'KeyA' ||
+          e.code === 'KeyS' ||
+          e.code === 'KeyD' ||
+          e.code === 'ArrowUp' ||
+          e.code === 'ArrowDown' ||
+          e.code === 'ArrowLeft' ||
+          e.code === 'ArrowRight' ||
+          e.code === 'ShiftLeft' ||
+          e.code === 'ShiftRight' ||
+          e.code === 'Space' ||
+          e.code === 'KeyF' ||
+          e.code === 'KeyE'
+        ) {
+          return e.code;
+        }
+      }
+      const k = e.key.toLowerCase();
+      if (k === 'w') return 'KeyW';
+      if (k === 'a') return 'KeyA';
+      if (k === 's') return 'KeyS';
+      if (k === 'd') return 'KeyD';
+      if (k === 'arrowup') return 'ArrowUp';
+      if (k === 'arrowdown') return 'ArrowDown';
+      if (k === 'arrowleft') return 'ArrowLeft';
+      if (k === 'arrowright') return 'ArrowRight';
+      if (k === ' ' || k === 'spacebar') return 'Space';
+      if (k === 'f') return 'KeyF';
+      if (k === 'e') return 'KeyE';
+      if (k === 'shift') return 'ShiftLeft';
+      return e.code || k;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && propsRef.current.mode === 'playing') {
         propsRef.current.onTogglePause();
         return;
       }
       if (isTypingInInput()) return;
-      held.add(e.code);
-      if (e.code === 'Space' && !e.repeat) {
+      const token = resolveKeyToken(e);
+      if (
+        propsRef.current.mode === 'playing' &&
+        (token === 'Space' ||
+          token === 'ArrowUp' ||
+          token === 'ArrowDown' ||
+          token === 'ArrowLeft' ||
+          token === 'ArrowRight')
+      ) {
+        e.preventDefault();
+      }
+      held.add(token);
+      if (token === 'Space' && !e.repeat && propsRef.current.mode === 'playing') {
         jumpBuffered = true;
       }
-      if ((e.code === 'KeyF' || e.code === 'KeyE') && !e.repeat && propsRef.current.mode === 'playing') {
+      if ((token === 'KeyF' || token === 'KeyE') && !e.repeat && propsRef.current.mode === 'playing') {
         swingBuffered = true;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      held.delete(e.code);
+      held.delete(resolveKeyToken(e));
     };
     const onBlur = () => {
       held.clear();
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('blur', onBlur);
 
     let downX = 0;
@@ -344,6 +393,10 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
     const onPointerDown = (e: PointerEvent) => {
       downX = e.clientX;
       downY = e.clientY;
+      if (document.activeElement instanceof HTMLElement && !isTypingInInput()) {
+        document.activeElement.blur();
+      }
+      window.focus();
     };
     const onPointerUp = (e: PointerEvent) => {
       if (propsRef.current.mode !== 'playing' || propsRef.current.customizing) return;
@@ -438,7 +491,12 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
         scene.add(selfRig.root);
       }
 
-      // 2. External swing trigger (HUD Swing button)
+      // 2. External action triggers (Attack & Jump HUD buttons)
+      if (p.jumpTriggerSeq !== lastJumpSeqRef.current) {
+        lastJumpSeqRef.current = p.jumpTriggerSeq;
+        if (p.mode === 'playing') jumpBuffered = true;
+      }
+
       if (p.swingTriggerSeq !== lastSwingSeqRef.current) {
         lastSwingSeqRef.current = p.swingTriggerSeq;
         if (p.mode === 'playing') swingBuffered = true;
@@ -560,7 +618,14 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
         if (held.has('KeyD') || held.has('ArrowRight')) inputX += 1;
         if (held.has('KeyA') || held.has('ArrowLeft')) inputX -= 1;
 
-        if (inputX !== 0 || inputZ !== 0) {
+        const joy = p.joystickRef.current;
+        if (Math.hypot(joy.x, joy.y) > 0.08) {
+          inputX += joy.x;
+          inputZ += joy.y;
+        }
+
+        let analogScale = 1;
+        if (Math.abs(inputX) > 0.001 || Math.abs(inputZ) > 0.001) {
           clickTarget = null;
           camera.getWorldDirection(_camFwd);
           _camFwd.y = 0;
@@ -571,7 +636,11 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
           _moveDir.set(0, 0, 0);
           _moveDir.addScaledVector(_camFwd, inputZ);
           _moveDir.addScaledVector(_camRight, inputX);
-          _moveDir.normalize();
+          const rawMag = _moveDir.length();
+          if (rawMag > 0.001) {
+            analogScale = Math.min(1, rawMag);
+            _moveDir.divideScalar(rawMag);
+          }
         } else if (clickTarget) {
           const dx = clickTarget.x - selfPos.x;
           const dz = clickTarget.z - selfPos.z;
@@ -587,7 +656,7 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
         }
 
         const isSprinting = held.has('ShiftLeft') || held.has('ShiftRight');
-        const maxSpeed = isSprinting ? 8.2 : 5.4;
+        const maxSpeed = (isSprinting ? 8.2 : 5.6) * analogScale;
 
         if (_moveDir.lengthSq() > 0.001) {
           lastActiveMoveAt = nowMs;
@@ -743,7 +812,7 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
           speaking: jouniorTalking,
           voiceLevel: jouniorTalking ? 0.55 + Math.sin(elapsed * 16) * 0.25 : 0,
           emote: activeJouniorEmote,
-          name: 'Jounior',
+          name: 'Junior',
           accentColor: JOUNIOR_AVATAR.outfitColor,
           isOnStage: false,
         },
@@ -908,8 +977,8 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
