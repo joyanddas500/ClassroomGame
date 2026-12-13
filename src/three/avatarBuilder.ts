@@ -683,8 +683,8 @@ export function buildAvatarRig(
 
   // 9. Floating Chat Bubble Sprite
   const chatCanvas = document.createElement('canvas');
-  chatCanvas.width = 640;
-  chatCanvas.height = 90;
+  chatCanvas.width = 768;
+  chatCanvas.height = 108;
   const chatTex = new THREE.CanvasTexture(chatCanvas);
   chatTex.colorSpace = THREE.SRGBColorSpace;
   const chatMat = trackMat(
@@ -696,8 +696,9 @@ export function buildAvatarRig(
     }),
   );
   const chatSprite = new THREE.Sprite(chatMat);
-  chatSprite.position.set(0, 2.88, 0);
-  chatSprite.scale.set(2.9, 0.41, 1);
+  chatSprite.position.set(0, 2.95, 0);
+  chatSprite.scale.set(3.45, 0.49, 1);
+  chatSprite.renderOrder = 10;
   chatSprite.visible = false;
   root.add(chatSprite);
 

@@ -164,6 +164,7 @@ export default function App() {
   const emoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localSnakeCooldownRef = useRef(0);
   const joystickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const cameraDragRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
 
   const triggerJounior = useCallback(
     (mood: 'good' | 'bad' | 'emote', text: string, emote: EmoteType) => {
@@ -712,6 +713,7 @@ export default function App() {
         remotePlayers={remotePlayers}
         critters={game.critters}
         joystickRef={joystickRef}
+        cameraDragRef={cameraDragRef}
         jumpTriggerSeq={jumpTriggerSeq}
         swingTriggerSeq={swingTriggerSeq}
         remoteSwingEvent={remoteSwingEvent}
@@ -876,6 +878,7 @@ export default function App() {
           {!customizerOpen && !pauseOpen && (
             <ActionControlsOverlay
               joystickRef={joystickRef}
+              cameraDragRef={cameraDragRef}
               onAttack={() => setSwingTriggerSeq((s) => s + 1)}
               onJump={() => setJumpTriggerSeq((j) => j + 1)}
             />

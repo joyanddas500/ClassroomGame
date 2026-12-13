@@ -371,32 +371,53 @@ export function drawChatBubbleCanvas(canvas: HTMLCanvasElement, text: string, ac
   ctx.clearRect(0, 0, w, h);
 
   const clean = text.slice(0, 56) + (text.length > 56 ? '…' : '');
-  ctx.font = '500 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '700 28px "Plus Jakarta Sans", system-ui, sans-serif';
   const metrics = ctx.measureText(clean);
-  const boxW = Math.min(w - 20, Math.max(130, metrics.width + 40));
+  const boxW = Math.min(w - 24, Math.max(160, metrics.width + 52));
   const boxX = (w - boxW) / 2;
   const boxY = 12;
-  const boxH = 52;
+  const boxH = 60;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.save();
+  // Soft outer drop shadow so the bubble pops off any background
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 3;
+
+  // High-contrast dark slate bubble instead of white-on-white
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 14);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.fill();
+  ctx.restore();
 
-  ctx.strokeStyle = accentColor;
-  ctx.lineWidth = 2.5;
+  // Bright accent border
+  ctx.strokeStyle = accentColor || '#38bdf8';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  // Pointer tail
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
   ctx.beginPath();
-  ctx.moveTo(w / 2 - 8, boxY + boxH);
-  ctx.lineTo(w / 2 + 8, boxY + boxH);
-  ctx.lineTo(w / 2, boxY + boxH + 10);
+  ctx.moveTo(w / 2 - 10, boxY + boxH - 1);
+  ctx.lineTo(w / 2 + 10, boxY + boxH - 1);
+  ctx.lineTo(w / 2, boxY + boxH + 12);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = accentColor || '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - 10, boxY + boxH);
+  ctx.lineTo(w / 2, boxY + boxH + 12);
+  ctx.lineTo(w / 2 + 10, boxY + boxH);
+  ctx.stroke();
+
+  // Crisp bright highlight text
+  ctx.fillStyle = '#fef08a';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(clean, w / 2, boxY + boxH / 2 + 1, boxW - 24);
+  ctx.fillText(clean, w / 2, boxY + boxH / 2 + 1, boxW - 32);
 }

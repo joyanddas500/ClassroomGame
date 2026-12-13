@@ -3,6 +3,7 @@ import { ArrowUp, Swords } from 'lucide-react';
 
 interface ActionControlsOverlayProps {
   joystickRef: MutableRefObject<{ x: number; y: number }>;
+  cameraDragRef: MutableRefObject<{ dx: number; dy: number }>;
   onAttack: () => void;
   onJump: () => void;
 }
@@ -24,12 +25,21 @@ function releaseButtonFocus() {
 
 export function ActionControlsOverlay({
   joystickRef,
+  cameraDragRef,
   onAttack,
   onJump,
 }: ActionControlsOverlayProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
+
+  const attackPointerIdRef = useRef<number | null>(null);
+  const attackStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const attackLastPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const attackIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const attackInnerRef = useRef<HTMLDivElement | null>(null);
+  const [touchAttackActive, setTouchAttackActive] = useState(false);
+
   const [keyAttackActive, setKeyAttackActive] = useState(false);
   const [keyJumpActive, setKeyJumpActive] = useState(false);
 
@@ -115,6 +125,10 @@ export function ActionControlsOverlay({
       window.removeEventListener('keydown', onDown, true);
       window.removeEventListener('keyup', onUp, true);
       window.removeEventListener('blur', onBlur);
+      if (attackIntervalRef.current) {
+        clearInterval(attackIntervalRef.current);
+        attackIntervalRef.current = null;
+      }
     };
   }, []);
 
@@ -176,6 +190,73 @@ export function ActionControlsOverlay({
     resetKnob();
   };
 
+  const stopAttackDrag = (e?: ReactPointerEvent<HTMLButtonElement>) => {
+    if (attackIntervalRef.current) {
+      clearInterval(attackIntervalRef.current);
+      attackIntervalRef.current = null;
+    }
+    if (e && e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    attackPointerIdRef.current = null;
+    setTouchAttackActive(false);
+    if (attackInnerRef.current) {
+      attackInnerRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+    }
+  };
+
+  const handleAttackPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    releaseButtonFocus();
+    attackPointerIdRef.current = e.pointerId;
+    attackStartPosRef.current = { x: e.clientX, y: e.clientY };
+    attackLastPosRef.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setTouchAttackActive(true);
+
+    onAttack();
+    if (attackIntervalRef.current) clearInterval(attackIntervalRef.current);
+    attackIntervalRef.current = setInterval(() => {
+      onAttack();
+    }, 355);
+  };
+
+  const handleAttackPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (attackPointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const dx = e.clientX - attackLastPosRef.current.x;
+    const dy = e.clientY - attackLastPosRef.current.y;
+    attackLastPosRef.current = { x: e.clientX, y: e.clientY };
+
+    // Free Fire-style: dragging the Fire button in any direction rotates the camera view!
+    cameraDragRef.current.dx += dx;
+    cameraDragRef.current.dy += dy;
+
+    if (attackInnerRef.current) {
+      let ox = e.clientX - attackStartPosRef.current.x;
+      let oy = e.clientY - attackStartPosRef.current.y;
+      const dist = Math.hypot(ox, oy);
+      const maxNudge = 11;
+      if (dist > maxNudge) {
+        ox = (ox / dist) * maxNudge;
+        oy = (oy / dist) * maxNudge;
+      }
+      attackInnerRef.current.style.transform = `translate3d(${ox}px, ${oy}px, 0)`;
+    }
+  };
+
+  const handleAttackPointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (attackPointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    stopAttackDrag(e);
+  };
+
+  const attackPressed = keyAttackActive || touchAttackActive;
+
   return (
     <div className="pointer-events-none fixed inset-x-5 bottom-5 z-20 flex items-end justify-between select-none">
       {/* Bottom-Left: Free Fire-style Movement Joystick (works via touch, mouse drag & WASD/Arrows) */}
@@ -207,7 +288,7 @@ export function ActionControlsOverlay({
         </span>
       </div>
 
-      {/* Bottom-Right: Free Fire-style Attack & Jump Action Buttons */}
+      {/* Bottom-Right: Free Fire-style Jump + Drag-to-Aim Attack Button */}
       <div className="flex items-end gap-3">
         <button
           type="button"
@@ -231,24 +312,27 @@ export function ActionControlsOverlay({
 
         <button
           type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            releaseButtonFocus();
-            onAttack();
-          }}
-          className={`pointer-events-auto w-22 h-22 sm:w-24 sm:h-24 rounded-full border-3 border-rose-200/80 shadow-2xl text-white flex flex-col items-center justify-center gap-0.5 touch-none cursor-pointer transition-transform ${
-            keyAttackActive
-              ? 'bg-rose-400 scale-92'
-              : 'bg-rose-600 hover:bg-rose-500 active:scale-95'
+          onPointerDown={handleAttackPointerDown}
+          onPointerMove={handleAttackPointerMove}
+          onPointerUp={handleAttackPointerUp}
+          onPointerCancel={handleAttackPointerUp}
+          className={`pointer-events-auto relative w-22 h-22 sm:w-24 sm:h-24 rounded-full border-3 border-rose-200/80 shadow-2xl text-white flex flex-col items-center justify-center touch-none cursor-grab active:cursor-grabbing transition-colors ${
+            attackPressed
+              ? 'bg-rose-500 ring-4 ring-rose-300/45'
+              : 'bg-rose-600 hover:bg-rose-500'
           }`}
-          aria-label="Attack"
-          title="Attack / Swing Bat (F)"
+          aria-label="Attack and Drag to Rotate Camera"
+          title="Hold to Attack · Drag to Rotate View (F)"
         >
-          <Swords className="w-7 h-7" />
-          <span className="font-display text-[11px] font-bold uppercase tracking-wider">
-            Attack (F)
-          </span>
+          <div
+            ref={attackInnerRef}
+            className="pointer-events-none flex flex-col items-center justify-center gap-0.5"
+          >
+            <Swords className="w-7 h-7" />
+            <span className="font-display text-[11px] font-bold uppercase tracking-wider">
+              Attack (F)
+            </span>
+          </div>
         </button>
       </div>
     </div>

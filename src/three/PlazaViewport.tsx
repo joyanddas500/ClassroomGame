@@ -39,6 +39,7 @@ export interface ViewportSnapshotProps {
   remotePlayers: Map<string, PlayerState>;
   critters: CritterItem[];
   joystickRef: { current: { x: number; y: number } };
+  cameraDragRef: { current: { dx: number; dy: number } };
   jumpTriggerSeq: number;
   swingTriggerSeq: number;
   remoteSwingEvent: { playerId: string; seq: number } | null;
@@ -62,6 +63,8 @@ const _raycaster = new THREE.Raycaster();
 const _pointerNdc = new THREE.Vector2();
 const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _clickHit = new THREE.Vector3();
+const _camOffset = new THREE.Vector3();
+const _camSpherical = new THREE.Spherical();
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -112,6 +115,7 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
 
     const onContextLost = (e: Event) => {
@@ -127,13 +131,33 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
     scene.background = new THREE.Color(horizonHex);
     scene.fog = new THREE.FogExp2(horizonHex, 0.007);
 
+    const computePortraitAwareFov = (w: number, h: number) => {
+      const aspect = Math.max(1, w) / Math.max(1, h);
+      if (aspect < 1) {
+        // Widen vertical FOV on portrait phones so horizontal scene framing isn't overly zoomed in
+        const targetHorizRad = THREE.MathUtils.degToRad(58);
+        const vFovDeg = THREE.MathUtils.radToDeg(
+          2 * Math.atan(Math.tan(targetHorizRad / 2) / Math.max(0.42, aspect)),
+        );
+        return THREE.MathUtils.clamp(vFovDeg, 58, 76);
+      }
+      return 56;
+    };
+
+    const initW = Math.max(1, container.clientWidth);
+    const initH = Math.max(1, container.clientHeight);
+    const initAspect = initW / initH;
     const camera = new THREE.PerspectiveCamera(
-      56,
-      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+      computePortraitAwareFov(initW, initH),
+      initAspect,
       0.1,
       120,
     );
-    camera.position.set(1.2, 3.2, 5.8);
+    if (initAspect < 0.85) {
+      camera.position.set(1.2, 3.6, 8.6);
+    } else {
+      camera.position.set(1.2, 3.2, 5.8);
+    }
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -169,10 +193,16 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
     const world = buildPlazaWorld(scene, maxAniso, isSoftwareGl);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
-    controls.minDistance = 2.6;
+    controls.enableZoom = !isCoarsePointer;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.ROTATE,
+    };
+    controls.minDistance = 3.2;
     controls.maxDistance = 14.5;
     controls.maxPolarAngle = Math.PI * 0.47;
     controls.minPolarAngle = 0.28;
@@ -430,6 +460,7 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
       camera.aspect = w / h;
+      camera.fov = computePortraitAwareFov(w, h);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
@@ -552,7 +583,13 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
           jouniorState.z = 5.8;
           jouniorState.y = 0;
           clickTarget = null;
-          camera.position.set(selfPos.x, selfPos.y + 3.8, selfPos.z + 7.2);
+          const isNarrowViewport =
+            renderer.domElement.clientWidth < renderer.domElement.clientHeight;
+          camera.position.set(
+            selfPos.x,
+            selfPos.y + (isNarrowViewport ? 4.4 : 3.8),
+            selfPos.z + (isNarrowViewport ? 9.8 : 7.2),
+          );
           setAvatarChatBubble(
             jouniorRig,
             'Hi Senior! Bash rats, roaches & dodge snakes!',
@@ -954,6 +991,25 @@ export function PlazaViewport(props: ViewportSnapshotProps) {
 
       world.syncCritters(p.critters, dt);
       world.update(dt, elapsed, Math.min(1, totalRoomEnergy));
+
+      // Free Fire-style: dragging the Fire/Attack button rotates the camera view
+      const drag = p.cameraDragRef.current;
+      if (Math.abs(drag.dx) > 0.01 || Math.abs(drag.dy) > 0.01) {
+        const dragScale = 1 / Math.max(320, renderer.domElement.clientHeight);
+        _camOffset.copy(camera.position).sub(controls.target);
+        _camSpherical.setFromVector3(_camOffset);
+        _camSpherical.theta -= drag.dx * 3.8 * dragScale;
+        _camSpherical.phi = THREE.MathUtils.clamp(
+          _camSpherical.phi - drag.dy * 2.6 * dragScale,
+          controls.minPolarAngle,
+          controls.maxPolarAngle,
+        );
+        _camOffset.setFromSpherical(_camSpherical);
+        camera.position.copy(controls.target).add(_camOffset);
+        drag.dx = 0;
+        drag.dy = 0;
+      }
+
       controls.update();
       camera.position.x = THREE.MathUtils.clamp(camera.position.x, -ROOM_HALF_W + 0.65, ROOM_HALF_W - 0.65);
       camera.position.z = THREE.MathUtils.clamp(camera.position.z, -ROOM_HALF_D + 0.65, ROOM_HALF_D - 0.65);
