@@ -1,0 +1,6 @@
+{
+  "name": "EchoPlaza",
+  "description": "Anonymous 3D spatial audio hangout, custom avatar studio, voice effects, and party game plaza. Join any room code with no login.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
